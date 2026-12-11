@@ -341,24 +341,86 @@ export class Personal implements OnInit {
 
   cargarArchivos(codigo: string) {
     this.cargandoArchivos = true;
+    this.archivos = [];
     this.apiService.listarArchivosPersonal(codigo).subscribe({
       next: (response) => {
+        const archivos = this.obtenerListaArchivos(response);
+        this.archivos = archivos
+          .map((archivo: any) => this.normalizarArchivo(archivo))
+          .filter((archivo) => Boolean(archivo.url));
         this.cargandoArchivos = false;
-        if (response?.success && Array.isArray(response.data)) {
-          this.archivos = response.data.map((a: any) => ({
-            nombre: a.nombre ?? a.name ?? '',
-            url: a.url ?? a.ruta ?? '',
-            esImagen: this.esImagen(a.nombre ?? a.name ?? '')
-          }));
-        } else {
-          this.archivos = [];
-        }
+        this.cdr.markForCheck();
       },
       error: () => {
         this.cargandoArchivos = false;
         this.archivos = [];
+        this.cdr.markForCheck();
       }
     });
+  }
+
+  private obtenerListaArchivos(response: any): any[] {
+    if (Array.isArray(response)) return response;
+    if (!response || typeof response !== 'object') return [];
+
+    const clavesColeccion = ['data', 'archivos', 'files', 'items', 'results', 'result'];
+    for (const clave of clavesColeccion) {
+      const valor = response[clave];
+      if (Array.isArray(valor)) return valor;
+      const anidados = this.obtenerListaArchivos(valor);
+      if (anidados.length > 0) return anidados;
+    }
+
+    return this.tieneEnlaceArchivo(response) ? [response] : [];
+  }
+
+  private tieneEnlaceArchivo(archivo: any): boolean {
+    return Boolean(
+      archivo?.url ?? archivo?.URL ?? archivo?.link ?? archivo?.enlace
+      ?? archivo?.ruta ?? archivo?.path
+    );
+  }
+
+  private normalizarArchivo(archivo: any): ArchivoPersonal {
+    if (typeof archivo === 'string') {
+      return {
+        nombre: this.obtenerNombreArchivo(archivo),
+        url: archivo,
+        esImagen: this.esImagen(archivo)
+      };
+    }
+
+    const url = this.obtenerTexto(
+      archivo?.url,
+      archivo?.URL,
+      archivo?.link,
+      archivo?.enlace,
+      archivo?.ruta,
+      archivo?.path
+    );
+    const nombre = this.obtenerTexto(
+      archivo?.nombre,
+      archivo?.name,
+      archivo?.archivo,
+      archivo?.nombreArchivo,
+      archivo?.key
+    ) || this.obtenerNombreArchivo(url);
+
+    return {
+      nombre: String(nombre),
+      url: String(url),
+      esImagen: this.esImagen(String(nombre)) || this.esImagen(String(url))
+    };
+  }
+
+  private obtenerNombreArchivo(url: string): string {
+    const sinQuery = url.split(/[?#]/, 1)[0];
+    return sinQuery.substring(sinQuery.lastIndexOf('/') + 1) || 'Archivo';
+  }
+
+  private obtenerTexto(...valores: any[]): string {
+    const valor = valores.find((item) => item !== null && item !== undefined && String(item).trim());
+    return valor === undefined ? '' : String(valor);
   }
 
   onSeleccionarArchivo(event: Event) {
@@ -405,7 +467,7 @@ export class Personal implements OnInit {
   }
 
   esImagen(nombre: string): boolean {
-    return /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(nombre);
+    return /\.(jpg|jpeg|png|gif|webp|bmp)(?:$|[?#])/i.test(nombre);
   }
 
   getNombreCorto(nombre: string): string {
