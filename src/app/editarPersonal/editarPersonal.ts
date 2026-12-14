@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, inject, input, OnDestroy, OnInit, output, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, ElementRef, inject, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -7,7 +7,8 @@ import { SelectModule } from 'primeng/select';
 import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
-import { forkJoin, of } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { forkJoin, of, Subscription } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { Router } from '@angular/router';
 import { Menu } from '../menu/menu';
@@ -255,8 +256,10 @@ export class EditarPersonal implements OnInit, OnDestroy {
   varTallaZapatos  = '';   // 027
 
   // ── Foto del empleado ─────────────────────────────────────────────────────
-  fotoEmpleado: string | null = null;
-  subiendoFoto = false;
+  readonly fotoEmpleado = computed(() =>
+    this.archivos().find(archivo => this.esFotoPerfil(archivo.nombre))?.url ?? null
+  );
+  readonly subiendoFoto = signal(false);
 
   // ── Ubigeo ────────────────────────────────────────────────────────────────
   departamentos: any[] = [];
@@ -293,9 +296,11 @@ export class EditarPersonal implements OnInit, OnDestroy {
   cargandoBeneficiarios = false;
 
   // ── Galería ──────────────────────────────────────────────────────────────
-  archivos: ArchivoPersonal[] = [];
-  cargandoArchivos = false;
-  subiendoArchivo = false;
+  readonly archivos = signal<ArchivoPersonal[]>([]);
+  readonly cargandoArchivos = signal(false);
+  readonly errorArchivos = signal(false);
+  readonly subiendoArchivo = signal(false);
+  private consultaArchivos?: Subscription;
   imagenVistaPrevia: string | null = null;
   referenciaTexto = '';
   referenciaLatitud: number | null = null;
@@ -401,7 +406,7 @@ export class EditarPersonal implements OnInit, OnDestroy {
     this.beneficiarios = [];
     this.nuevoBeneficiarioDocumento = '';
     this.nuevoBeneficiarioTipoDocumento = '01';
-    this.archivos = [];
+    this.archivos.set([]);
     this.imagenVistaPrevia = null;
     this.contacto1 = { nombre: '', telefono: '', parentesco: '' };
     this.contacto2 = { nombre: '', telefono: '', parentesco: '' };
@@ -413,7 +418,6 @@ export class EditarPersonal implements OnInit, OnDestroy {
     this.varTallaPantalon = '';
     this.varTallaMameluco = '';
     this.varTallaZapatos  = '';
-    this.fotoEmpleado = null;
     this.resetearReferenciaMapa();
 
     this.form = {
@@ -458,7 +462,6 @@ export class EditarPersonal implements OnInit, OnDestroy {
     this.cargarBeneficiarios(item.codigo);
     this.cargarArchivos(item.codigo);
     this.cargarVariablesPersonal(item.dni ?? '');
-    this.cargarFotoEmpleado(item.codigo);
     void this.configurarMapaReferenciaInicial();
   }
 
@@ -769,22 +772,6 @@ export class EditarPersonal implements OnInit, OnDestroy {
   }
 
   // ── Foto del empleado ─────────────────────────────────────────────────────
-  cargarFotoEmpleado(codigo: string) {
-    this.fotoEmpleado = null;
-    this.apiService.listarArchivosPersonal(codigo).subscribe({
-      next: (response) => {
-        const archivos = this.obtenerListaArchivos(response);
-        const prefijo = `foto_${codigo}`.toLowerCase();
-        const foto = archivos.find((a: any) => {
-          const nombre = (a.nombre ?? a.name ?? '').toLowerCase();
-          return nombre.startsWith(prefijo);
-        });
-        this.fotoEmpleado = foto ? (foto.url ?? foto.ruta ?? null) : null;
-      },
-      error: () => { this.fotoEmpleado = null; }
-    });
-  }
-
   onSeleccionarFoto(event: Event) {
     const input = event.target as HTMLInputElement;
     if (!input.files?.length || !this.personalSeleccionado) return;
@@ -805,24 +792,26 @@ export class EditarPersonal implements OnInit, OnDestroy {
     const nombreFijo = `foto_${codigo}.${extension}`;
     const archivoRenombrado = new File([archivoOriginal], nombreFijo, { type: archivoOriginal.type });
 
-    this.subiendoFoto = true;
-    this.apiService.subirArchivoPersonal(codigo, archivoRenombrado, 'imagen').subscribe({
-      next: () => {
-        this.subiendoFoto = false;
-        this.messageService.add({
-          severity: 'success', summary: 'Foto actualizada',
-          detail: 'La foto de perfil se actualizó correctamente', life: 3000
-        });
-        this.cargarFotoEmpleado(codigo);
-      },
-      error: () => {
-        this.subiendoFoto = false;
-        this.messageService.add({
-          severity: 'error', summary: 'Error',
-          detail: 'No se pudo subir la foto', life: 3000
-        });
-      }
-    });
+    this.subiendoFoto.set(true);
+    this.apiService.subirArchivoPersonal(codigo, archivoRenombrado, 'imagen')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.subiendoFoto.set(false);
+          this.messageService.add({
+            severity: 'success', summary: 'Foto actualizada',
+            detail: 'La foto de perfil se actualizó correctamente', life: 3000
+          });
+          this.cargarArchivos(codigo);
+        },
+        error: () => {
+          this.subiendoFoto.set(false);
+          this.messageService.add({
+            severity: 'error', summary: 'Error',
+            detail: 'No se pudo subir la foto', life: 3000
+          });
+        }
+      });
   }
 
   // ── Guardar ───────────────────────────────────────────────────────────────
@@ -929,23 +918,29 @@ export class EditarPersonal implements OnInit, OnDestroy {
   // GALERÍA DE ARCHIVOS
   // ══════════════════════════════════════════════════════════════════════════
 
-  cargarArchivos(codigo: string) {
-    this.cargandoArchivos = true;
-    this.apiService.listarArchivosPersonal(codigo).subscribe({
-      next: (response) => {
-        this.cargandoArchivos = false;
-        const archivos = this.obtenerListaArchivos(response);
-        this.archivos = archivos.map((a: any) => ({
-          nombre: a.nombre ?? a.name ?? '',
-          url: a.url ?? a.ruta ?? '',
-          esImagen: this.esImagen(a.nombre ?? a.name ?? '')
-        }));
-      },
-      error: () => {
-        this.cargandoArchivos = false;
-        this.archivos = [];
-      }
-    });
+  cargarArchivos(codigo: string): void {
+    this.consultaArchivos?.unsubscribe();
+    this.cargandoArchivos.set(true);
+    this.errorArchivos.set(false);
+
+    this.consultaArchivos = this.apiService.listarArchivosPersonal(codigo)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (response) => {
+          const archivos = this.obtenerListaArchivos(response);
+          this.archivos.set(archivos.map(a => {
+            const nombre = a.nombre ?? a.name ?? '';
+            return { nombre, url: a.url ?? a.ruta ?? '', esImagen: this.esImagen(nombre) };
+          }));
+          this.errorArchivos.set(response?.success === false);
+          this.cargandoArchivos.set(false);
+        },
+        error: () => {
+          this.archivos.set([]);
+          this.errorArchivos.set(true);
+          this.cargandoArchivos.set(false);
+        }
+      });
   }
 
   onSeleccionarArchivo(event: Event) {
@@ -958,25 +953,32 @@ export class EditarPersonal implements OnInit, OnDestroy {
     const tipoArchivo = this.esImagen(archivo.name) ? 'imagen' : 'pdf';
     const carpeta = this.personalSeleccionado.codigo;
 
-    this.subiendoArchivo = true;
+    this.subiendoArchivo.set(true);
 
-    this.apiService.subirArchivoPersonal(carpeta, archivo, tipoArchivo).subscribe({
-      next: () => {
-        this.subiendoArchivo = false;
-        this.messageService.add({
-          severity: 'success', summary: 'Subido',
-          detail: `${archivo.name} subido correctamente`, life: 3000
-        });
-        this.cargarArchivos(this.personalSeleccionado!.codigo);
-      },
-      error: () => {
-        this.subiendoArchivo = false;
-        this.messageService.add({
-          severity: 'error', summary: 'Error',
-          detail: `No se pudo subir ${archivo.name}`, life: 3000
-        });
-      }
-    });
+    this.apiService.subirArchivoPersonal(carpeta, archivo, tipoArchivo)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.subiendoArchivo.set(false);
+          this.messageService.add({
+            severity: 'success', summary: 'Subido',
+            detail: `${archivo.name} subido correctamente`, life: 3000
+          });
+          this.cargarArchivos(carpeta);
+        },
+        error: () => {
+          this.subiendoArchivo.set(false);
+          this.messageService.add({
+            severity: 'error', summary: 'Error',
+            detail: `No se pudo subir ${archivo.name}`, life: 3000
+          });
+        }
+      });
+  }
+
+  abrirFotoEmpleado(): void {
+    const foto = this.fotoEmpleado();
+    if (foto) this.abrirLightbox(foto);
   }
 
   abrirLightbox(url: string) { this.imagenVistaPrevia = url; }
@@ -1005,7 +1007,7 @@ export class EditarPersonal implements OnInit, OnDestroy {
   }
 
   private tieneCertificadoUnicoLaboralPdf(): boolean {
-    return this.archivos.some((archivo) => {
+    return this.archivos().some((archivo) => {
       const nombre = archivo.nombre ?? '';
       return !this.esFotoPerfil(nombre) && this.esPdf(nombre);
     });
