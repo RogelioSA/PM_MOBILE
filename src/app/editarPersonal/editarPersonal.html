@@ -7,16 +7,18 @@
     <!-- Header -->
     <div class="flex items-center justify-between">
       <div>
-        <h1 class="text-lg sm:text-xl font-bold text-gray-800 dark:text-white">Mis Datos</h1>
+        <h1 class="text-lg sm:text-xl font-bold text-gray-800 dark:text-white">{{ edicionDesdeListado ? 'Editar personal' : 'Mis Datos' }}</h1>
         <p *ngIf="personalSeleccionado" class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
           {{ personalSeleccionado.codigo }} · {{ getNombreCompleto() }}
         </p>
       </div>
       <div class="flex gap-2" *ngIf="personalSeleccionado">
-        <button pButton type="button" label="Salir" icon="pi pi-sign-out" (click)="salir()" severity="secondary"
+        <button pButton type="button" [label]="edicionDesdeListado ? 'Volver a Personal' : 'Salir'"
+          [icon]="edicionDesdeListado ? 'pi pi-arrow-left' : 'pi pi-sign-out'" (click)="salir()"
+          [disabled]="cargando" severity="secondary"
           class="h-10"></button>
         <button pButton type="button" label="Guardar" icon="pi pi-check" (click)="guardarPersonal()"
-          [loading]="cargando" class="h-10"></button>
+          [loading]="cargando" [disabled]="cargandoVariables" class="h-10"></button>
       </div>
     </div>
 
@@ -56,50 +58,76 @@
           <!-- Columna 1: Nombres y apellidos -->
           <div class="flex flex-col gap-4">
             <div class="flex flex-col gap-1">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Nombres</label>
-              <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
-                          text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
-                {{ form.Nombres }}
-              </div>
+              <label [attr.for]="edicionDesdeListado ? 'empleado-nombres' : null" class="text-xs font-medium text-gray-500 dark:text-gray-400">Nombres</label>
+              @if (edicionDesdeListado) {
+                <input id="empleado-nombres" type="text" pInputText [(ngModel)]="form.Nombres" class="w-full h-11" />
+              } @else {
+                <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
+                            text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
+                  {{ form.Nombres }}
+                </div>
+              }
             </div>
             <div class="flex flex-col gap-1">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Ap. Paterno</label>
-              <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
-                          text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
-                {{ form.A_Paterno }}
-              </div>
+              <label [attr.for]="edicionDesdeListado ? 'empleado-apellido-paterno' : null" class="text-xs font-medium text-gray-500 dark:text-gray-400">Ap. Paterno</label>
+              @if (edicionDesdeListado) {
+                <input id="empleado-apellido-paterno" type="text" pInputText [(ngModel)]="form.A_Paterno" class="w-full h-11" />
+              } @else {
+                <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
+                            text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
+                  {{ form.A_Paterno }}
+                </div>
+              }
             </div>
             <div class="flex flex-col gap-1">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Ap. Materno</label>
-              <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
-                          text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
-                {{ form.A_Materno }}
-              </div>
+              <label [attr.for]="edicionDesdeListado ? 'empleado-apellido-materno' : null" class="text-xs font-medium text-gray-500 dark:text-gray-400">Ap. Materno</label>
+              @if (edicionDesdeListado) {
+                <input id="empleado-apellido-materno" type="text" pInputText [(ngModel)]="form.A_Materno" class="w-full h-11" />
+              } @else {
+                <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
+                            text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
+                  {{ form.A_Materno }}
+                </div>
+              }
             </div>
           </div>
 
           <!-- Columna 2: Documento, fecha, sexo -->
           <div class="flex flex-col gap-4">
             <div class="flex flex-col gap-1">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Nro Documento</label>
-              <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
-                          text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
-                {{ form.NroDocumento }}
-              </div>
+              <label [attr.for]="edicionDesdeListado ? 'empleado-documento' : null" class="text-xs font-medium text-gray-500 dark:text-gray-400">Nro Documento</label>
+              @if (edicionDesdeListado) {
+                <input id="empleado-documento" type="text" pInputText [(ngModel)]="form.NroDocumento" class="w-full h-11" />
+              } @else {
+                <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
+                            text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
+                  {{ form.NroDocumento }}
+                </div>
+              }
             </div>
             <div class="flex flex-col gap-1">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Fecha de Nacimiento</label>
-              <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
-                          text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
-                {{ form.Fecha_Nacimiento }}
-              </div>
+              <label [attr.for]="edicionDesdeListado ? 'empleado-fecha-nacimiento' : null" class="text-xs font-medium text-gray-500 dark:text-gray-400">Fecha de Nacimiento</label>
+              @if (edicionDesdeListado) {
+                <input id="empleado-fecha-nacimiento" type="date" pInputText [(ngModel)]="form.Fecha_Nacimiento" class="w-full h-11" />
+              } @else {
+                <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
+                            text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
+                  {{ form.Fecha_Nacimiento }}
+                </div>
+              }
             </div>
             <div class="flex flex-col gap-1">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Sexo</label>
-              <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
-                          text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
-                {{ form.Sexo === 'M' ? 'Masculino' : form.Sexo === 'F' ? 'Femenino' : form.Sexo }}
-              </div>
+              <label [attr.for]="edicionDesdeListado ? 'empleado-sexo' : null"
+                class="text-xs font-medium text-gray-500 dark:text-gray-400">Sexo</label>
+              @if (edicionDesdeListado) {
+                <p-select inputId="empleado-sexo" [(ngModel)]="form.Sexo" [options]="sexos"
+                  optionLabel="label" optionValue="value" placeholder="Seleccione" styleClass="w-full" />
+              } @else {
+                <div class="h-11 flex items-center px-3 rounded-lg bg-gray-100 dark:bg-slate-700
+                            text-sm text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-slate-600">
+                  {{ form.Sexo === 'M' ? 'Masculino' : form.Sexo === 'F' ? 'Femenino' : form.Sexo }}
+                </div>
+              }
             </div>
           </div>
 
@@ -352,7 +380,7 @@
               class="referencia-map rounded-xl border border-gray-200 dark:border-slate-600 flex items-center justify-center bg-gray-50 dark:bg-slate-700/40">
               <i class="pi pi-spin pi-spinner text-2xl text-blue-500"></i>
             </div>
-            <div *ngIf="mapaReferenciaPreparado" id="referencia-map"
+            <div *ngIf="mapaReferenciaPreparado" #contenedorMapa
               class="referencia-map rounded-xl border border-gray-200 dark:border-slate-600"></div>
             <div *ngIf="mapaReferenciaPreparado && cargandoMapaReferencia"
               class="absolute inset-0 rounded-xl flex items-center justify-center bg-white/60 dark:bg-slate-900/50">
@@ -373,13 +401,13 @@
           <div class="flex flex-col gap-2">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Banco CTS</label>
             <p-select [(ngModel)]="form.IdBanco" [options]="bancos" optionLabel="label" optionValue="value"
-              placeholder="Seleccione banco" styleClass="w-full" [filter]="true" filterPlaceholder="Buscar banco..." [disabled]="true" />
+              placeholder="Seleccione banco" styleClass="w-full" [filter]="true" filterPlaceholder="Buscar banco..." [disabled]="!edicionDesdeListado" />
           </div>
 
           <div class="flex flex-col gap-2">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Cuenta CTS</label>
             <input type="text" pInputText [(ngModel)]="form.Cuenta_Cts" class="w-full h-11 bg-gray-100 dark:bg-slate-700 cursor-not-allowed"
-              placeholder="Número de cuenta CTS" [disabled]="true" />
+              placeholder="Número de cuenta CTS" [disabled]="!edicionDesdeListado" />
           </div>
 
         </div>
@@ -669,7 +697,7 @@
       <!-- Botón guardar fijo al fondo -->
       <div class="flex justify-end gap-3 pb-6">
         <button pButton type="button" label="Guardar cambios" icon="pi pi-check" (click)="guardarPersonal()"
-          [loading]="cargando" class="h-11"></button>
+          [loading]="cargando" [disabled]="cargandoVariables" class="h-11"></button>
       </div>
 
     </ng-container>

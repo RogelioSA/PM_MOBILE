@@ -5,108 +5,13 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { SelectModule } from 'primeng/select';
-import { DialogModule } from 'primeng/dialog';
 import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
 import { Menu } from '../menu/menu';
 import { Api } from '../services/api';
-import { Master } from '../services/master';
-
-interface PersonalNisira {
-  codigo: string;
-  nombres: string;
-  apellido_Paterno: string;
-  apellido_Materno: string;
-  dni: string;
-  fecha_Nacimiento: string;
-  sexo: string;
-  talla_Polo: string;
-  talla_Pantalon: string;
-  talla_Zapato: string;
-  direccion_Via: string;
-  numero: string;
-  interior: string;
-  manzana: string;
-  lote: string;
-  block: string;
-  etapa: string;
-  kilometro: string;
-  zona: string;
-  referencia: string;
-  telefono1: string;
-  telefono2: string;
-  celular: string;
-  email: string;
-  estado_Civil: string;
-  grado_Instruccion: string;
-  nro_Hijos: string;
-  grupo_Sanguineo: string;
-  alergias: string;
-  medicinas: string;
-  cuenta_Sueldo: string;
-  banco_Sueldo: string;
-  cuenta_Cts: string;
-  banco_Cts: string;
-  total_Registros: number;
-  fila: number;
-}
-
-interface EditarPersonalRequest {
-  Nombres: string;
-  A_Paterno: string;
-  A_Materno: string;
-  NroDocumento: string;
-  Fecha_Nacimiento: string | null;
-  Sexo: string;
-  Telefono: string;
-  Telefono2: string;
-  Celular: string;
-  Email: string;
-  Descripcion_Via: string;
-  Direccion_Numero: number | null;
-  Direccion_Interior: string;
-  Direccion_Manzana: string;
-  Direccion_Lote: string;
-  Direccion_Block: string;
-  Direccion_Etapa: string;
-  Direccion_Kilometro: string;
-  Descripcion_Zona: string;
-  Direccion_Referencia: string;
-  IdBanco: string;
-  Cuenta_Cts: string;
-}
-
-interface Beneficiario {
-  item: string;
-  dni: string;
-  nombres: string;
-  apellidoPaterno: string;
-  apellidoMaterno: string;
-  fechaNacimiento: string;
-  sexo: string;
-  buscando: boolean;
-  guardando: boolean;
-  guardado: boolean;
-  editando: boolean;
-  error: string;
-}
-
-interface BeneficiarioRequest {
-  Nombres: string;
-  A_Paterno: string;
-  A_Materno: string;
-  NroDocumento: string;
-  Fecha_Nacimiento: string | null;
-  Sexo: string;
-}
-
-interface ArchivoPersonal {
-  nombre: string;
-  url: string;
-  esImagen: boolean;
-}
+import { EditarPersonal } from '../editarPersonal/editarPersonal';
+import type { PersonalNisira } from '../editarPersonal/editarPersonal';
 
 @Component({
   selector: 'app-personal',
@@ -117,11 +22,10 @@ interface ArchivoPersonal {
     TableModule,
     ButtonModule,
     InputTextModule,
-    SelectModule,
-    DialogModule,
     ToastModule,
     TooltipModule,
-    Menu
+    Menu,
+    EditarPersonal
   ],
   templateUrl: './personal.html',
   styleUrls: ['./personal.css'],
@@ -138,73 +42,18 @@ export class Personal implements OnInit {
   pagina = 1;
   tamanio = 20;
 
-  mostrarFormulario = false;
   personalSeleccionado: PersonalNisira | null = null;
-
-  form: EditarPersonalRequest = this.formularioVacio();
-
-  // ── Beneficiarios ────────────────────────────────────────────────────────
-  beneficiarios: Beneficiario[] = [];
-  nuevoBeneficiarioDni = '';
-  cargandoBeneficiarios = false;
-
-  // ── Galería ──────────────────────────────────────────────────────────────
-  archivos: ArchivoPersonal[] = [];
-  cargandoArchivos = false;
-  subiendoArchivo = false;
-  imagenVistaPrevia: string | null = null;
-
-  // ── Catálogos ────────────────────────────────────────────────────────────
-  sexos: any[] = [
-    { label: 'Masculino', value: 'M' },
-    { label: 'Femenino',  value: 'F' }
-  ];
-  bancos: any[] = [];
 
   constructor(
     private messageService: MessageService,
     private apiService: Api,
-    private masterService: Master,
     private cdr: ChangeDetectorRef
   ) {}
 
   ngOnInit() {
     this.cargarPersonal();
-    this.cargarBancos();
   }
 
-  // ── Formulario ────────────────────────────────────────────────────────────
-  formularioVacio(): EditarPersonalRequest {
-    return {
-      Nombres: '', A_Paterno: '', A_Materno: '', NroDocumento: '',
-      Fecha_Nacimiento: null, Sexo: '', Telefono: '', Telefono2: '',
-      Celular: '', Email: '', Descripcion_Via: '', Direccion_Numero: null,
-      Direccion_Interior: '', Direccion_Manzana: '', Direccion_Lote: '',
-      Direccion_Block: '', Direccion_Etapa: '', Direccion_Kilometro: '',
-      Descripcion_Zona: '', Direccion_Referencia: '',
-      IdBanco: '', Cuenta_Cts: ''
-    };
-  }
-
-  // ── Bancos ────────────────────────────────────────────────────────────────
-  cargarBancos() {
-    this.masterService.Bancos('001').subscribe({
-      next: (response) => {
-        if (response?.success && Array.isArray(response.data)) {
-          this.bancos = response.data.map((b: any) => ({
-            label: b.descripcion?.trim(),
-            value: b.iddocumento?.trim()
-          }));
-        }
-        this.cdr.markForCheck();
-      },
-      error: () => {
-        this.cdr.markForCheck();
-      }
-    });
-  }
-
-  // ── Listado ───────────────────────────────────────────────────────────────
   cargarPersonal() {
     this.cargando = true;
     this.cdr.markForCheck();
@@ -250,376 +99,24 @@ export class Personal implements OnInit {
     this.cargarPersonal();
   }
 
-  // ── Modal edición ─────────────────────────────────────────────────────────
-  abrirEditar(item: PersonalNisira) {
+  abrirEditar(item: PersonalNisira): void {
     this.personalSeleccionado = item;
-    this.beneficiarios = [];
-    this.nuevoBeneficiarioDni = '';
-    this.archivos = [];
-    this.imagenVistaPrevia = null;
-
-    this.form = {
-      Nombres: item.nombres ?? '',
-      A_Paterno: item.apellido_Paterno ?? '',
-      A_Materno: item.apellido_Materno ?? '',
-      NroDocumento: item.dni ?? '',
-      Fecha_Nacimiento: this.convertirFechaParaInput(item.fecha_Nacimiento),
-      Sexo: item.sexo ?? '',
-      Telefono: item.telefono1 ?? '',
-      Telefono2: item.telefono2 ?? '',
-      Celular: item.celular ?? '',
-      Email: item.email ?? '',
-      Descripcion_Via: item.direccion_Via ?? '',
-      Direccion_Numero: item.numero && item.numero !== '0' ? parseFloat(item.numero) : null,
-      Direccion_Interior: item.interior?.trim() ?? '',
-      Direccion_Manzana: item.manzana?.trim() ?? '',
-      Direccion_Lote: item.lote?.trim() ?? '',
-      Direccion_Block: item.block?.trim() ?? '',
-      Direccion_Etapa: item.etapa?.trim() ?? '',
-      Direccion_Kilometro: item.kilometro?.trim() ?? '',
-      Descripcion_Zona: item.zona?.trim() ?? '',
-      Direccion_Referencia: item.referencia?.trim() ?? '',
-      IdBanco: item.banco_Cts?.trim() ?? '',
-      Cuenta_Cts: item.cuenta_Cts?.trim() ?? ''
-    };
-
-    this.mostrarFormulario = true;
-    this.cargarBeneficiarios(item.codigo);
-    this.cargarArchivos(item.codigo);
+    window.scrollTo(0, 0);
   }
 
-  private convertirFechaParaInput(fecha: string): string | null {
-    if (!fecha) return null;
-    const partes = fecha.split('/');
-    if (partes.length !== 3) return null;
-    return `${partes[2]}-${partes[1]}-${partes[0]}`;
-  }
-
-  cerrarFormulario() {
-    this.mostrarFormulario = false;
+  cerrarEdicion(): void {
     this.personalSeleccionado = null;
-    this.form = this.formularioVacio();
-    this.beneficiarios = [];
-    this.nuevoBeneficiarioDni = '';
-    this.archivos = [];
-    this.imagenVistaPrevia = null;
   }
 
-  guardarPersonal() {
-    if (!this.personalSeleccionado) return;
-    this.cargando = true;
-    this.apiService.editarPersonal(this.personalSeleccionado.codigo, this.form).subscribe({
-      next: (response) => {
-        this.cargando = false;
-        if (response?.success) {
-          this.messageService.add({
-            severity: 'success', summary: 'Guardado',
-            detail: 'Los datos del personal fueron actualizados', life: 3000
-          });
-          this.cerrarFormulario();
-          this.cargarPersonal();
-        } else {
-          this.messageService.add({
-            severity: 'warn', summary: 'Advertencia',
-            detail: response?.message ?? 'No se pudo actualizar el registro', life: 3000
-          });
-        }
-      },
-      error: () => {
-        this.cargando = false;
-        this.messageService.add({
-          severity: 'error', summary: 'Error',
-          detail: 'Ocurrió un error al guardar los datos', life: 3000
-        });
-      }
+  confirmarEdicion(): void {
+    this.cerrarEdicion();
+    this.cargarPersonal();
+    this.messageService.add({
+      severity: 'success', summary: 'Guardado',
+      detail: 'Los datos del personal fueron actualizados', life: 3000
     });
   }
 
-  // ══════════════════════════════════════════════════════════════════════════
-  // GALERÍA DE ARCHIVOS
-  // ══════════════════════════════════════════════════════════════════════════
-
-  cargarArchivos(codigo: string) {
-    this.cargandoArchivos = true;
-    this.archivos = [];
-    this.apiService.listarArchivosPersonal(codigo).subscribe({
-      next: (response) => {
-        const archivos = this.obtenerListaArchivos(response);
-        this.archivos = archivos
-          .map((archivo: any) => this.normalizarArchivo(archivo))
-          .filter((archivo) => Boolean(archivo.url));
-        this.cargandoArchivos = false;
-        this.cdr.markForCheck();
-      },
-      error: () => {
-        this.cargandoArchivos = false;
-        this.archivos = [];
-        this.cdr.markForCheck();
-      }
-    });
-  }
-
-  private obtenerListaArchivos(response: any): any[] {
-    if (Array.isArray(response)) return response;
-    if (!response || typeof response !== 'object') return [];
-
-    const clavesColeccion = ['data', 'archivos', 'files', 'items', 'results', 'result'];
-    for (const clave of clavesColeccion) {
-      const valor = response[clave];
-      if (Array.isArray(valor)) return valor;
-      const anidados = this.obtenerListaArchivos(valor);
-      if (anidados.length > 0) return anidados;
-    }
-
-    return this.tieneEnlaceArchivo(response) ? [response] : [];
-  }
-
-  private tieneEnlaceArchivo(archivo: any): boolean {
-    return Boolean(
-      archivo?.url ?? archivo?.URL ?? archivo?.link ?? archivo?.enlace
-      ?? archivo?.ruta ?? archivo?.path
-    );
-  }
-
-  private normalizarArchivo(archivo: any): ArchivoPersonal {
-    if (typeof archivo === 'string') {
-      return {
-        nombre: this.obtenerNombreArchivo(archivo),
-        url: archivo,
-        esImagen: this.esImagen(archivo)
-      };
-    }
-
-    const url = this.obtenerTexto(
-      archivo?.url,
-      archivo?.URL,
-      archivo?.link,
-      archivo?.enlace,
-      archivo?.ruta,
-      archivo?.path
-    );
-    const nombre = this.obtenerTexto(
-      archivo?.nombre,
-      archivo?.name,
-      archivo?.archivo,
-      archivo?.nombreArchivo,
-      archivo?.key
-    ) || this.obtenerNombreArchivo(url);
-
-    return {
-      nombre: String(nombre),
-      url: String(url),
-      esImagen: this.esImagen(String(nombre)) || this.esImagen(String(url))
-    };
-  }
-
-  private obtenerNombreArchivo(url: string): string {
-    const sinQuery = url.split(/[?#]/, 1)[0];
-    return sinQuery.substring(sinQuery.lastIndexOf('/') + 1) || 'Archivo';
-  }
-
-  private obtenerTexto(...valores: any[]): string {
-    const valor = valores.find((item) => item !== null && item !== undefined && String(item).trim());
-    return valor === undefined ? '' : String(valor);
-  }
-
-  onSeleccionarArchivo(event: Event) {
-    const input = event.target as HTMLInputElement;
-    if (!input.files?.length || !this.personalSeleccionado) return;
-
-    const archivo = input.files[0];
-    input.value = '';
-
-    const tipoArchivo = this.esImagen(archivo.name) ? 'imagen' : 'pdf';
-    const carpeta = this.personalSeleccionado.codigo;
-
-    this.subiendoArchivo = true;
-
-    this.apiService.subirArchivoPersonal(carpeta, archivo, tipoArchivo).subscribe({
-      next: () => {
-        this.subiendoArchivo = false;
-        this.messageService.add({
-          severity: 'success', summary: 'Subido',
-          detail: `${archivo.name} subido correctamente`, life: 3000
-        });
-        this.cargarArchivos(this.personalSeleccionado!.codigo);
-      },
-      error: () => {
-        this.subiendoArchivo = false;
-        this.messageService.add({
-          severity: 'error', summary: 'Error',
-          detail: `No se pudo subir ${archivo.name}`, life: 3000
-        });
-      }
-    });
-  }
-
-  abrirLightbox(url: string) {
-    this.imagenVistaPrevia = url;
-  }
-
-  cerrarLightbox() {
-    this.imagenVistaPrevia = null;
-  }
-
-  abrirArchivo(url: string) {
-    window.open(url, '_blank');
-  }
-
-  esImagen(nombre: string): boolean {
-    return /\.(jpg|jpeg|png|gif|webp|bmp)(?:$|[?#])/i.test(nombre);
-  }
-
-  getNombreCorto(nombre: string): string {
-    return nombre.length > 22 ? nombre.substring(0, 19) + '...' : nombre;
-  }
-
-  // ══════════════════════════════════════════════════════════════════════════
-  // BENEFICIARIOS
-  // ══════════════════════════════════════════════════════════════════════════
-
-  cargarBeneficiarios(codigo: string) {
-    this.cargandoBeneficiarios = true;
-    this.apiService.listarBeneficiarios(codigo).subscribe({
-      next: (response) => {
-        this.cargandoBeneficiarios = false;
-        if (response?.success && Array.isArray(response.data)) {
-          this.beneficiarios = response.data.map((b: any) => ({
-            item: b.item ?? b.codigo ?? '',
-            dni: b.nroDocumento ?? b.dni ?? '',
-            nombres: b.nombres ?? '',
-            apellidoPaterno: b.a_Paterno ?? b.apellidoPaterno ?? '',
-            apellidoMaterno: b.a_Materno ?? b.apellidoMaterno ?? '',
-            fechaNacimiento: b.fecha_Nacimiento ?? b.fechaNacimiento ?? '',
-            sexo: b.sexo ?? '',
-            buscando: false,
-            guardando: false,
-            guardado: true,
-            editando: false,
-            error: ''
-          } as Beneficiario));
-        }
-      },
-      error: () => {
-        this.cargandoBeneficiarios = false;
-      }
-    });
-  }
-
-  agregarBeneficiarioPorDni(dni: string) {
-    const dniLimpio = (dni ?? '').trim();
-    if (dniLimpio.length !== 8) return;
-
-    if (this.beneficiarios.some(b => b.dni === dniLimpio)) {
-      this.messageService.add({
-        severity: 'warn', summary: 'Duplicado', detail: 'Este DNI ya fue agregado', life: 3000
-      });
-      return;
-    }
-
-    const nuevo: Beneficiario = {
-      item: '', dni: dniLimpio, nombres: '', apellidoPaterno: '',
-      apellidoMaterno: '', fechaNacimiento: '', sexo: '',
-      buscando: true, guardando: false, guardado: false, editando: false, error: ''
-    };
-    this.beneficiarios = [...this.beneficiarios, nuevo];
-    this.nuevoBeneficiarioDni = '';
-
-    this.masterService.factiliza(dniLimpio).subscribe({
-      next: (res) => {
-        nuevo.buscando = false;
-        if (res?.success && res?.data) {
-          const d = res.data;
-          nuevo.nombres         = d.nombres ?? '';
-          nuevo.apellidoPaterno = d.apellido_paterno ?? '';
-          nuevo.apellidoMaterno = d.apellido_materno ?? '';
-          nuevo.fechaNacimiento = d.fecha_nacimiento ?? '';
-          nuevo.sexo            = d.sexo ?? '';
-        } else {
-          nuevo.error = 'No encontrado en Factiliza';
-        }
-        this.beneficiarios = [...this.beneficiarios];
-      },
-      error: () => {
-        nuevo.buscando = false;
-        nuevo.error = 'Error al consultar Factiliza';
-        this.beneficiarios = [...this.beneficiarios];
-      }
-    });
-  }
-
-  guardarBeneficiario(b: Beneficiario) {
-    if (!this.personalSeleccionado || b.buscando) return;
-
-    const request: BeneficiarioRequest = {
-      Nombres: b.nombres,
-      A_Paterno: b.apellidoPaterno,
-      A_Materno: b.apellidoMaterno,
-      NroDocumento: b.dni,
-      Fecha_Nacimiento: b.fechaNacimiento || null,
-      Sexo: b.sexo || ''
-    };
-
-    b.guardando = true;
-    const codigo = this.personalSeleccionado.codigo;
-
-    const accion$ = b.guardado && b.item
-      ? this.apiService.editarBeneficiario(codigo, b.item, request)
-      : this.apiService.crearBeneficiario(codigo, request);
-
-    accion$.subscribe({
-      next: (response) => {
-        b.guardando = false;
-        if (response?.success) {
-          b.guardado = true;
-          b.editando = false;
-          if (response.data?.item) b.item = response.data.item;
-          this.beneficiarios = [...this.beneficiarios];
-          this.messageService.add({
-            severity: 'success', summary: 'Guardado',
-            detail: `Beneficiario ${b.dni} guardado correctamente`, life: 3000
-          });
-        } else {
-          b.error = response?.message ?? 'No se pudo guardar';
-          this.beneficiarios = [...this.beneficiarios];
-          this.messageService.add({
-            severity: 'warn', summary: 'Advertencia', detail: b.error, life: 3000
-          });
-        }
-      },
-      error: () => {
-        b.guardando = false;
-        b.error = 'Error al guardar el beneficiario';
-        this.beneficiarios = [...this.beneficiarios];
-        this.messageService.add({
-          severity: 'error', summary: 'Error', detail: b.error, life: 3000
-        });
-      }
-    });
-  }
-
-  habilitarEdicion(b: Beneficiario) {
-    b.editando = true;
-    b.error = '';
-    this.beneficiarios = [...this.beneficiarios];
-  }
-
-  cancelarEdicion(b: Beneficiario, index: number) {
-    if (!b.guardado) {
-      this.beneficiarios = this.beneficiarios.filter((_, i) => i !== index);
-    } else {
-      b.editando = false;
-      b.error = '';
-      this.beneficiarios = [...this.beneficiarios];
-      this.cargarBeneficiarios(this.personalSeleccionado!.codigo);
-    }
-  }
-
-  eliminarBeneficiario(index: number) {
-    this.beneficiarios = this.beneficiarios.filter((_, i) => i !== index);
-  }
-
-  // ── Helpers ───────────────────────────────────────────────────────────────
   getNombreCompleto(item: PersonalNisira): string {
     return `${item.nombres ?? ''} ${item.apellido_Paterno ?? ''} ${item.apellido_Materno ?? ''}`.trim();
   }

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, DestroyRef, ElementRef, inject, input, OnDestroy, OnInit, output, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -12,11 +12,10 @@ import { catchError } from 'rxjs/operators';
 import { Router } from '@angular/router';
 import { Menu } from '../menu/menu';
 import { Api } from '../services/api';
-import { Auth } from '../services/auth';
 import { Master } from '../services/master';
 import * as L from 'leaflet';
 
-interface PersonalNisira {
+export interface PersonalNisira {
   codigo: string;
   nombres: string;
   apellido_Paterno: string;
@@ -134,7 +133,7 @@ interface VariablePersonal {
 }
 
 @Component({
-  selector: 'app-personal',
+  selector: 'app-editar-personal',
   standalone: true,
   imports: [
     CommonModule,
@@ -151,6 +150,16 @@ interface VariablePersonal {
   providers: [MessageService]
 })
 export class EditarPersonal implements OnInit, OnDestroy {
+  readonly empleado = input<PersonalNisira>();
+  readonly cerrado = output<void>();
+  readonly guardado = output<void>();
+
+  get edicionDesdeListado(): boolean {
+    return this.empleado() !== undefined;
+  }
+
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly contenedorMapa = viewChild<ElementRef<HTMLDivElement>>('contenedorMapa');
   private readonly ubigeoFallback = '040101';
   private readonly coordenadaReferenciaDefault: [number, number] = [-16.3985482, -71.5374206];
   private readonly limitesPeru = {
@@ -267,6 +276,7 @@ export class EditarPersonal implements OnInit, OnDestroy {
   varAlergias = '';
   varMedicinas = '';
   cargandoVariables = false;
+  private variablesCargadas = false;
 
   // ── Contactos de emergencia ───────────────────────────────────────────────
   contacto1: Contacto = { nombre: '', telefono: '', parentesco: '' };
@@ -311,16 +321,20 @@ export class EditarPersonal implements OnInit, OnDestroy {
     private messageService: MessageService,
     private apiService: Api,
     private masterService: Master,
-    private authService: Auth,
     private router: Router
   ) {}
 
   ngOnInit() {
-    const usuario = this.getCookie('usuario');
-    if (usuario) {
-      this.cargarPersonalPorDocumento(usuario);
+    const empleado = this.empleado();
+    if (empleado) {
+      this.abrirEditar(empleado);
     } else {
-      this.sinAcceso = true;
+      const usuario = this.getCookie('usuario');
+      if (usuario) {
+        this.cargarPersonalPorDocumento(usuario);
+      } else {
+        this.sinAcceso = true;
+      }
     }
     this.cargarBancos();
     this.cargarUbigeos();
@@ -696,6 +710,7 @@ export class EditarPersonal implements OnInit, OnDestroy {
   }
 
   private cargarVariablesPersonal(documento: string) {
+    this.variablesCargadas = false;
     const dni = (documento ?? '').trim();
     if (!dni) {
       this.cargandoVariables = false;
@@ -717,7 +732,8 @@ export class EditarPersonal implements OnInit, OnDestroy {
         this.contacto1 = { nombre: '', telefono: '', parentesco: '' };
         this.contacto2 = { nombre: '', telefono: '', parentesco: '' };
 
-        const variables = Array.isArray(response?.data) ? response.data as VariablePersonal[] : [];
+        this.variablesCargadas = Array.isArray(response?.data) && response.success !== false;
+        const variables = this.variablesCargadas ? response.data as VariablePersonal[] : [];
         for (const variable of variables) {
           const id    = variable?.idvariable?.trim();
           const valor = variable?.valor ?? '';
@@ -811,9 +827,9 @@ export class EditarPersonal implements OnInit, OnDestroy {
 
   // ── Guardar ───────────────────────────────────────────────────────────────
   guardarPersonal() {
-    if (!this.personalSeleccionado) return;
+    if (!this.personalSeleccionado || this.cargando || this.cargandoVariables) return;
 
-    if (!this.tieneCertificadoUnicoLaboralPdf()) {
+    if (!this.edicionDesdeListado && !this.tieneCertificadoUnicoLaboralPdf()) {
       this.messageService.add({
         severity: 'warn', summary: 'Documento requerido',
         detail: 'Falta el CERTIFICADO ÚNICO LABORAL en formato PDF', life: 4000
@@ -825,8 +841,8 @@ export class EditarPersonal implements OnInit, OnDestroy {
     this.cargando = true;
     const codigo = this.personalSeleccionado.codigo;
     const body = this.construirEditarPersonalPayload();
-    const saves = [
-      this.apiService.editarPersonal(codigo, body),
+    const edit = this.apiService.editarPersonal(codigo, body);
+    const variableSaves = !this.edicionDesdeListado || this.variablesCargadas ? [
       this.apiService.guardarVariablePersonal(codigo, '019', this.varGrupoSanguineo).pipe(catchError(() => of(null))),
       this.apiService.guardarVariablePersonal(codigo, '020', this.varAlergias).pipe(catchError(() => of(null))),
       this.apiService.guardarVariablePersonal(codigo, '021', this.varMedicinas).pipe(catchError(() => of(null))),
@@ -837,12 +853,16 @@ export class EditarPersonal implements OnInit, OnDestroy {
       this.apiService.guardarVariablePersonal(codigo, '025', this.varTallaPantalon).pipe(catchError(() => of(null))),
       this.apiService.guardarVariablePersonal(codigo, '026', this.varTallaMameluco).pipe(catchError(() => of(null))),
       this.apiService.guardarVariablePersonal(codigo, '027', this.varTallaZapatos).pipe(catchError(() => of(null))),
-    ];
+    ] : [];
 
-    forkJoin(saves).subscribe({
+    forkJoin([edit, ...variableSaves]).subscribe({
       next: ([mainRes]) => {
         this.cargando = false;
         if ((mainRes as any)?.success) {
+          if (this.edicionDesdeListado) {
+            this.guardado.emit();
+            return;
+          }
           this.messageService.add({
             severity: 'success', summary: 'Guardado',
             detail: 'Los datos fueron actualizados correctamente', life: 3000
@@ -1225,7 +1245,11 @@ guardarBeneficiario(b: Beneficiario) {
     });
   }
   salir(): void {
-    this.router.navigate(['/homePersonal']);
+    if (this.edicionDesdeListado) {
+      this.cerrado.emit();
+    } else {
+      this.router.navigate(['/homePersonal']);
+    }
   }
 
   onReferenciaInput(): void {
@@ -1387,6 +1411,16 @@ guardarBeneficiario(b: Beneficiario) {
         return;
       }
 
+      if (this.edicionDesdeListado) {
+        this.mapaReferenciaPreparado = true;
+        this.cargandoMapaReferencia = false;
+        await this.esperarContenedorMapaReferencia();
+        if (this.asegurarMapaReferencia()) {
+          this.mapaReferencia?.setView(this.coordenadaReferenciaDefault, 12);
+        }
+        return;
+      }
+
       const ubigeoObjetivo = this.form.IdUbigeo?.trim() || this.ubigeoSeleccionado || this.ubigeoFallback;
 
       if (await this.ubicarPorUbigeo(ubigeoObjetivo, true)) return;
@@ -1423,7 +1457,7 @@ guardarBeneficiario(b: Beneficiario) {
 
   private async esperarContenedorMapaReferencia(): Promise<void> {
     for (let intento = 0; intento < 10; intento += 1) {
-      if (document.getElementById('referencia-map')) return;
+      if (this.destroyRef.destroyed || this.contenedorMapa()) return;
       await new Promise(resolve => setTimeout(resolve, intento === 0 ? 0 : 50));
     }
   }
@@ -1434,12 +1468,12 @@ guardarBeneficiario(b: Beneficiario) {
       return true;
     }
 
-    const contenedorMapa = document.getElementById('referencia-map');
-    if (!contenedorMapa) {
+    const contenedorMapa = this.contenedorMapa()?.nativeElement;
+    if (this.destroyRef.destroyed || !contenedorMapa) {
       return false;
     }
 
-    this.mapaReferencia = L.map('referencia-map', { zoomControl: true }).setView([-12.046374, -77.042793], 12);
+    this.mapaReferencia = L.map(contenedorMapa, { zoomControl: true }).setView([-12.046374, -77.042793], 12);
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors'
